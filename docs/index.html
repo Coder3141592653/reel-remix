@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reel Remix</title>
+<meta name="claude:search" content="A browser-based reel maker that sets photographs and clips to the soundtrack of another video and adds subtle, styled captions. You drop in an audio or video file and some photos, get captions transcribed automatically from the audio, adjust timing, crossfades, slow zoom and caption type, preview it live in a 9:16 phone frame, then render a vertical video. Dark darkroom look with a red safelight accent; similar to a slideshow or short-video editor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Inter:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=DM+Sans:ital,wght@0,400;0,700;1,400&family=Space+Grotesk:wght@400;700&family=IBM+Plex+Mono:ital,wght@0,400;0,600;1,400&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f3ede7,#140a09);--panel:light-dark(#fffaf6,#1f1110);--line:light-dark(#e1d3c8,#3a2321);
+  --ink:light-dark(#1f1311,#f4ebe4);--muted:light-dark(#6f5a52,#b59d94);--red:#e0352b;--redink:light-dark(#b3241b,#ff6a5c);
+  --night:#1b0b0a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+html{scroll-padding-top:72px}
+a{color:var(--redink)}
+h1,h2,h3{font-family:Syne,Inter,sans-serif;line-height:1.05;margin:0}
+code{font:14px "IBM Plex Mono",ui-monospace,monospace;overflow-wrap:anywhere}
+
+/* nav */
+nav{position:sticky;top:0;z-index:5;background:var(--night);color:#f4ebe4;border-bottom:1px solid #3a1d1a}
+nav .in{max-width:1240px;margin:auto;padding:12px 20px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+nav b{font:800 19px Syne,sans-serif;display:flex;align-items:center;gap:10px;margin-right:auto}
+nav b i{width:12px;height:12px;border-radius:50%;background:var(--red);box-shadow:0 0 14px 3px #e0352b88}
+nav a{color:#e9d9d1;text-decoration:none;font-size:15px}nav a:hover{color:#fff}
+
+/* hero / studio */
+.studio{background:radial-gradient(1200px 600px at 78% 10%,#5a1712 0%,#2a0e0c 45%,var(--night) 75%);color:#f4ebe4}
+.studio .in{max-width:1240px;margin:auto;padding:36px 20px 48px;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,420px);gap:32px;align-items:start}
+@media(max-width:880px){.studio .in{grid-template-columns:minmax(0,1fr)}.stage{order:-1;position:static!important}}
+.studio h1{font-size:clamp(34px,5vw,52px);font-weight:800}
+.studio .lede{color:#d8c4bb;max-width:60ch;margin:10px 0 22px;font-size:17px}
+.card{background:#ffffff0d;border:1px solid #ffffff1f;border-radius:16px;padding:18px 18px 20px;margin-bottom:14px}
+.card h2{font-size:20px;margin-bottom:4px;display:flex;align-items:baseline;gap:10px}
+.card h2 span{font:600 13px Inter;color:#ff8a7e}
+.card p.note{margin:2px 0 10px;color:#cdb6ad;font-size:14px}
+label{display:block;font-size:13px;color:#d9c3ba;margin:10px 0 5px}
+input[type=text],input[type=number],textarea,select{width:100%;font:16px Inter,sans-serif;color:#f6ede7;background:#0e0605;border:1px solid #4a2b28;border-radius:10px;padding:10px 12px;min-height:44px}
+textarea{min-height:96px;resize:vertical;line-height:1.45}
+input[type=color]{width:100%;height:44px;border:1px solid #4a2b28;border-radius:10px;background:#0e0605;padding:4px}
+input[type=range]{width:100%;accent-color:var(--red);height:28px}
+:focus-visible{outline:2px solid #ff8a7e;outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 14px}
+.checks{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px}
+.checks label{display:flex;align-items:center;gap:8px;margin:0;min-height:44px;color:#f0e2db;font-size:15px}
+.checks input{width:18px;height:18px;accent-color:var(--red)}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;border:1.5px dashed #6b3d38;border-radius:12px;padding:16px;min-height:84px;cursor:pointer;color:#e8d6ce;font-size:15px;transition:background .15s,border-color .15s}
+.drop small{color:#b9a097;font-size:13px}
+.drop.over,.drop:hover{background:#e0352b1a;border-color:var(--red)}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.file{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px;color:#e6d3ca}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;margin-top:12px}
+.thumbs div{position:relative;aspect-ratio:4/5;border-radius:8px;overflow:hidden;background:#000}
+.thumbs img,.thumbs video{width:100%;height:100%;object-fit:cover;display:block}
+.thumbs button{position:absolute;top:3px;right:3px;width:26px;height:26px;border-radius:50%;border:0;background:#000b;color:#fff;font-size:15px;line-height:1;cursor:pointer;padding:0}
+.thumbs em{position:absolute;left:4px;bottom:3px;font:600 11px Inter;color:#fff;text-shadow:0 1px 2px #000}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:12px;border:0;font:600 16px Inter,sans-serif;cursor:pointer}
+.btn.primary{background:var(--red);color:#fff;box-shadow:0 6px 24px -6px #e0352b99}
+.btn.ghost{background:#ffffff14;color:#f4ebe4;border:1px solid #ffffff2a}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.linkbtn{background:none;border:0;color:#ff8a7e;font:inherit;font-size:14px;cursor:pointer;padding:6px 0;min-height:32px}
+
+/* stage */
+.stage{position:sticky;top:76px}
+.phone{position:relative;border-radius:28px;padding:10px;background:#0a0404;border:1px solid #452522;box-shadow:0 30px 80px -20px #000,0 0 60px -10px #e0352b55}
+.phone canvas{display:block;width:100%;aspect-ratio:9/16;border-radius:20px;background:#000}
+.transport{display:flex;align-items:center;gap:10px;margin-top:12px}
+.transport input{flex:1}
+.transport .t{font:13px "IBM Plex Mono",monospace;color:#d9c3ba;white-space:nowrap}
+.play{width:46px;height:46px;border-radius:50%;border:0;background:#f4ebe4;color:var(--night);font-size:17px;cursor:pointer;flex:none}
+.actions{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}.actions .btn{flex:1}
+.bar{height:6px;border-radius:3px;background:#ffffff1a;margin-top:12px;overflow:hidden;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--red)}
+.msg{font-size:14px;color:#d9c3ba;margin-top:10px;min-height:1.4em}
+.msg.err{color:#ff9a8f}
+.result{display:none;margin-top:14px;background:#ffffff0d;border:1px solid #ffffff1f;border-radius:14px;padding:12px}
+.result video{width:100%;border-radius:10px;display:block;max-height:420px;background:#000}
+.auto{border:1px solid #ffffff1f;border-radius:12px;padding:2px 14px 14px;margin:0 0 12px;background:#00000026}
+.autorow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}.autorow .msg{margin:0;flex:1 1 200px}
+.sample{font-size:12.5px;color:#b9a097;margin-top:8px}
+
+/* lower sections */
+section.band{padding:56px 20px}
+section.band .in{max-width:1240px;margin:auto}
+section.band h2{font-size:clamp(28px,3.6vw,40px);margin-bottom:12px}
+section.band p.lede{color:var(--muted);max-width:64ch;margin:0 0 28px;font-size:17px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;counter-reset:s}
+.steps div{border-top:3px solid var(--red);padding-top:14px}
+.steps h3{font-size:20px;margin-bottom:6px}
+.steps p{margin:0;color:var(--muted)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
+.panel h3{font-size:21px;margin-bottom:8px}
+.panel ul{margin:8px 0 0;padding-left:20px;color:var(--muted)}.panel li{margin:6px 0}
+.panel p{color:var(--muted);margin:6px 0}
+.rights{background:var(--night);color:#f4ebe4}
+.rights p.lede{color:#d8c4bb}
+.rights .big{font:700 clamp(20px,2.6vw,28px)/1.25 Syne,sans-serif;max-width:46ch;margin:0}
+.rights .big b{color:#ff6a5c}
+footer{background:var(--night);color:#a88d84;border-top:1px solid #3a1d1a;padding:22px 20px;font-size:14px}
+footer .in{max-width:1240px;margin:auto;display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<nav><div class="in">
+  <b><i></i>Reel Remix</b>
+  <a href="#make">Make a reel</a><a href="#how">How it works</a><a href="#files">Getting reel files</a><a href="#credit">Credit</a>
+</div></nav>
+
+<div class="studio" id="make"><div class="in">
+<form id="f" autocomplete="off">
+  <h1>Set photographs to a reel's sound</h1>
+  <p class="lede">Take the audio from one reel, the photography from others, and add captions that stay out of the way. Everything runs in your browser, and nothing is uploaded.</p>
+
+  <div class="card">
+    <h2>Sound <span>step 1</span></h2>
+    <p class="note">Drop the reel whose audio you want: a video or audio file (MP4, MOV, M4A, MP3, WAV).</p>
+    <label class="drop" id="audioDrop">Drop or choose the audio reel<small>its picture is ignored, only the sound is used</small>
+      <input type="file" id="audioFile" accept="audio/*,video/*"></label>
+    <div class="file" id="audioName"></div>
+    <div class="grid">
+      <div><label for="audioStart">Start at (s or m:ss)</label><input type="text" id="audioStart" value="0" inputmode="decimal"></div>
+      <div><label for="maxDur">Length, s (0 = all)</label><input type="number" id="maxDur" value="0" min="0" step="0.5"></div>
+      <div><label for="audioFade">Fade out, s</label><input type="number" id="audioFade" value="1" min="0" step="0.1"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Photography <span>step 2</span></h2>
+    <p class="note">Add photos or clips from the photographers' reels, as many as you like. Their order here is their order in the reel.</p>
+    <label class="drop" id="visDrop">Drop or choose photos and clips<small>JPG, PNG, WebP, MP4, MOV</small>
+      <input type="file" id="visFiles" accept="image/*,video/*" multiple></label>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="grid">
+      <div><label for="secPer">Seconds per shot (0 = auto)</label><input type="number" id="secPer" value="0" min="0" step="0.5"></div>
+      <div><label for="crossfade">Crossfade, s</label><input type="number" id="crossfade" value="0.5" min="0" step="0.1"></div>
+      <div><label for="fit">Framing</label><select id="fit"><option value="fill">Fill, crop to 9:16</option><option value="fit">Fit, blurred backdrop</option></select></div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="kenburns" checked> Slow zoom on photos</label>
+      <label><input type="checkbox" id="shuffle"> Shuffle order</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Captions <span>step 3</span></h2>
+    <p class="note">When you add your audio, the words in it are written out and timed for you. Edit them freely. Untimed lines are spaced evenly; start a line with <code>0:04-0:08</code> to time it, and use <code> / </code> for a line break.</p>
+    <div class="auto">
+      <div class="checks"><label><input type="checkbox" id="autoCaps" checked> Write captions from the audio automatically</label></div>
+      <div class="grid">
+        <div><label for="capLang">Language</label><select id="capLang"><option value="">Detect</option><option value="english">English</option><option value="spanish">Spanish</option><option value="french">French</option><option value="german">German</option><option value="italian">Italian</option><option value="portuguese">Portuguese</option><option value="dutch">Dutch</option><option value="japanese">Japanese</option><option value="korean">Korean</option><option value="chinese">Chinese</option><option value="hindi">Hindi</option><option value="arabic">Arabic</option></select></div>
+        <div><label for="capWords">Words per caption <output id="capWords_o"></output></label><input type="range" id="capWords" min="2" max="12" value="6"></div>
+      </div>
+      <div class="autorow"><button class="btn ghost" id="transcribe" type="button">Transcribe audio</button><span class="msg" id="capStatus">Captions are written on this device; your audio isn't sent anywhere.</span></div>
+      <div class="bar" id="capBar"><i></i></div>
+    </div>
+    <textarea id="captions">the light came in slowly
+and stayed / a little longer
+0:11-0:15 somewhere north of here</textarea>
+    <div class="grid">
+      <div><label for="font">Font</label><select id="font">
+        <option>Inter</option><option>Playfair Display</option><option>Cormorant Garamond</option><option>DM Sans</option><option>Space Grotesk</option><option>IBM Plex Mono</option><option>Syne</option><option value="Georgia">Georgia</option><option value="Helvetica Neue">Helvetica</option></select></div>
+      <div><label for="color">Colour</label><input type="color" id="color" value="#ffffff"></div>
+      <div><label for="position">Position</label><select id="position"><option value="bottom">Bottom</option><option value="center">Centre</option><option value="top">Top</option></select></div>
+    </div>
+    <div class="grid">
+      <div><label for="size">Size <output id="size_o"></output></label><input type="range" id="size" min="24" max="110" value="44"></div>
+      <div><label for="opacity">Opacity <output id="opacity_o"></output></label><input type="range" id="opacity" min="20" max="100" value="88"></div>
+      <div><label for="margin">Edge margin <output id="margin_o"></output></label><input type="range" id="margin" min="40" max="760" value="300"></div>
+      <div><label for="spacing">Letter spacing <output id="spacing_o"></output></label><input type="range" id="spacing" min="0" max="14" step="0.5" value="1"></div>
+      <div><label for="shadow">Shadow <output id="shadow_o"></output></label><input type="range" id="shadow" min="0" max="8" step="0.5" value="2"></div>
+      <div><label for="fadeMs">Fade, ms <output id="fadeMs_o"></output></label><input type="range" id="fadeMs" min="0" max="1500" step="50" value="450"></div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="upper"> Uppercase</label>
+      <label><input type="checkbox" id="italic"> Italic</label>
+      <label><input type="checkbox" id="bold"> Bold</label>
+      <label><input type="checkbox" id="box"> Soft box behind text</label>
+    </div>
+    <label for="credit">Credit line (small, always on screen; leave empty for none)</label>
+    <input type="text" id="credit" placeholder="sound @creator · photos @photographer">
+  </div>
+</form>
+
+<aside class="stage">
+  <div class="phone"><canvas id="cv" width="1080" height="1920" aria-label="Reel preview"></canvas></div>
+  <div class="transport">
+    <button class="play" id="play" type="button" aria-label="Play preview">▶</button>
+    <input type="range" id="scrub" min="0" max="1000" value="120" aria-label="Preview position">
+    <span class="t" id="time">0:00 / 0:00</span>
+  </div>
+  <div class="actions">
+    <select id="quality" aria-label="Output size" style="flex:1"><option value="1080">1080 × 1920</option><option value="720">720 × 1280 (faster)</option></select>
+    <button class="btn primary" id="render" type="button">Render reel</button>
+  </div>
+  <div class="bar" id="bar"><i></i></div>
+  <div class="msg" id="msg"></div>
+  <div class="sample" id="sampleNote">Showing generated sample photos and sound until you add your own.</div>
+  <div class="result" id="result">
+    <video id="out" controls playsinline loop></video>
+    <div class="actions"><button class="btn primary" id="save" type="button">Download</button><button class="btn ghost" id="again" type="button">Back to preview</button></div>
+    <div class="msg" id="saveMsg"></div>
+  </div>
+</aside>
+</div></div>
+
+<section class="band" id="how"><div class="in">
+  <h2>How it works</h2>
+  <p class="lede">The preview is the render. What you see in the phone frame is drawn the same way, frame by frame, when you export.</p>
+  <div class="steps">
+    <div><h3>Sound sets the length</h3><p>The reel's audio, trimmed to your start time and length, decides how long the video runs. It fades in briefly and fades out at the end.</p></div>
+    <div><h3>Photos share the time</h3><p>Each shot gets an equal slice, or the seconds you choose, cycling if the song outlasts them. Photos drift with a slow zoom, alternating in and out.</p></div>
+    <div><h3>Captions keep quiet</h3><p>The words in your audio are transcribed on this device by a speech model (Whisper) and timed to when they're heard. Small type, soft shadow and gentle fades by default.</p></div>
+    <div><h3>Render in real time</h3><p>Export plays the reel once while recording it, so a 30 second reel takes 30 seconds. Keep this tab in view while it runs.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="files" style="padding-top:8px"><div class="in two">
+  <div class="panel">
+    <h3>Getting the reel files</h3>
+    <p>Web pages aren't allowed to download from Instagram, so this site works from files you've saved:</p>
+    <ul>
+      <li>Your own reels and posts: <b>Settings → Your activity → Download your information</b> on Instagram.</li>
+      <li>Reels a creator has sent you, or shared with permission, as MP4 files.</li>
+      <li>The companion <b>Reel Remix desktop app</b> (Python) takes reel links directly and does the same remix locally.</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <h3>What comes out</h3>
+    <ul>
+      <li>A vertical 9:16 video at 1080 × 1920 or 720 × 1280, 30 fps.</li>
+      <li>MP4 where your browser can record it (Chrome, Edge, Safari), otherwise WebM. Instagram accepts both.</li>
+      <li>Leave the bottom 15% fairly clear: Instagram puts its buttons and caption there. The default caption margin allows for this.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band rights" id="credit"><div class="in">
+  <h2>Credit the people you remix</h2>
+  <p class="big">The sound and the photographs belong to the creators. <b>Ask before posting</b> a remix publicly, and name them in the post and in the credit line.</p>
+  <p class="lede" style="margin-top:16px">If the audio is available on Instagram, consider attaching it there with "Use audio" instead of baking it in. The original creator then gets credited automatically.</p>
+</div></section>
+
+<footer><div class="in"><span>Reel Remix: runs entirely in your browser.</span><span>Files you add never leave this page.</span></div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d");
+let W = 1080, H = 1920;
+const S = { audio: null, audioName: "", items: [], order: [] };
+let actx = null;
+const AC = () => actx || (actx = new (window.AudioContext || window.webkitAudioContext)());
+
+/* ---------- settings ---------- */
+const num = (id, d = 0) => { const v = parseFloat($(id).value); return isFinite(v) ? v : d; };
+const parseTime = s => String(s || "0").trim().split(":").reduce((a, p) => a * 60 + (parseFloat(p) || 0), 0);
+const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+function cfg() {
+  return {
+    start: parseTime($("audioStart").value), max: num("maxDur"), afade: num("audioFade", 1),
+    per: num("secPer"), cf: num("crossfade", .5), fit: $("fit").value, kb: $("kenburns").checked,
+    font: $("font").value, color: $("color").value, pos: $("position").value, size: num("size", 44),
+    op: num("opacity", 88) / 100, margin: num("margin", 300), spacing: num("spacing", 1),
+    shadow: num("shadow", 2), fadeMs: num("fadeMs", 450), upper: $("upper").checked,
+    italic: $("italic").checked, bold: $("bold").checked, box: $("box").checked, credit: $("credit").value.trim()
+  };
+}
+function duration(c = cfg()) {
+  if (!S.audio) return 0;
+  let d = Math.max(0, S.audio.duration - c.start);
+  if (c.max > 0) d = Math.min(d, c.max);
+  return d;
+}
+
+/* ---------- captions ---------- */
+const TIMED = /^\s*\[?\s*([\d:.]+)\s*-\s*([\d:.]+)\s*\]?\s*\|?\s*(.+)$/;
+function captions(D) {
+  const lines = $("captions").value.split("\n").filter(l => l.trim());
+  let timed = [], plain = [];
+  for (const l of lines) { const m = l.match(TIMED); m ? timed.push([parseTime(m[1]), parseTime(m[2]), m[3].trim()]) : plain.push(l.trim()); }
+  if (plain.length) {
+    // untimed lines fill the time before the first timed caption (or the whole reel)
+    const end = Math.min(D, ...timed.map(t => t[0]));
+    const slot = end / plain.length, gap = Math.min(.3, slot * .1);
+    plain.forEach((t, i) => timed.push([i * slot + gap, (i + 1) * slot - gap, t]));
+  }
+  return timed.filter(([s, e]) => s < D && e > s).map(([s, e, t]) => [s, Math.min(e, D), t]);
+}
+function wrap(text, maxW) {
+  const out = [];
+  for (const para of text.split(/ \/ |\\n/)) {
+    let line = "";
+    for (const w of para.split(/\s+/)) {
+      const test = line ? line + " " + w : w;
+      if (ctx.measureText(test).width > maxW && line) { out.push(line); line = w; } else line = test;
+    }
+    out.push(line);
+  }
+  return out;
+}
+function drawCaption(text, alpha, c, k) {
+  if (alpha <= 0) return;
+  const size = c.size * k;
+  ctx.save();
+  ctx.font = `${c.italic ? "italic " : ""}${c.bold ? 700 : 400} ${size}px "${c.font}", Inter, sans-serif`;
+  if ("letterSpacing" in ctx) ctx.letterSpacing = c.spacing * k + "px";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const lines = wrap(c.upper ? text.toUpperCase() : text, W * .82);
+  const lh = size * 1.3, block = lh * lines.length, m = c.margin * k;
+  let y0 = c.pos === "top" ? m : c.pos === "center" ? (H - block) / 2 : H - m - block;
+  ctx.globalAlpha = alpha * c.op;
+  lines.forEach((ln, i) => {
+    const y = y0 + lh * i + lh / 2;
+    if (c.box) {
+      const w = ctx.measureText(ln).width + size * 1.1;
+      ctx.fillStyle = "rgba(0,0,0,.45)";
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(W / 2 - w / 2, y - lh / 2, w, lh, size * .25) : ctx.rect(W / 2 - w / 2, y - lh / 2, w, lh); ctx.fill();
+    } else if (c.shadow) {
+      ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = c.shadow * 3 * k; ctx.shadowOffsetY = c.shadow * .8 * k;
+    }
+    ctx.fillStyle = c.color; ctx.fillText(ln, W / 2, y);
+    ctx.shadowColor = "transparent";
+  });
+  ctx.restore();
+}
+
+/* ---------- visuals ---------- */
+const tiny = Object.assign(document.createElement("canvas"), { width: 18, height: 32 });
+const tctx = tiny.getContext("2d");
+function drawMedia(it, alpha, p, idx, c) {
+  const el = it.el, sw = it.w, sh = it.h;
+  if (!sw || !sh) return;
+  const z = it.type === "image" && c.kb ? (idx % 2 ? 1.09 - .09 * p : 1 + .09 * p) : 1;
+  ctx.save(); ctx.globalAlpha = alpha;
+  if (c.fit === "fit") {
+    const cs = Math.max(18 / sw, 32 / sh);
+    tctx.drawImage(el, (18 - sw * cs) / 2, (32 - sh * cs) / 2, sw * cs, sh * cs);
+    ctx.imageSmoothingQuality = "high"; ctx.drawImage(tiny, 0, 0, W, H);
+    ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.fillRect(0, 0, W, H);
+    const s = Math.min(W / sw, H / sh) * z;
+    ctx.drawImage(el, (W - sw * s) / 2, (H - sh * s) / 2, sw * s, sh * s);
+  } else {
+    const s = Math.max(W / sw, H / sh) * z;
+    ctx.drawImage(el, (W - sw * s) / 2, (H - sh * s) / 2, sw * s, sh * s);
+  }
+  ctx.restore();
+}
+
+/* ---------- one frame at time t ---------- */
+function frame(t, playing) {
+  const c = cfg(), D = duration(c), k = W / 1080;
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  const list = S.order.map(i => S.items[i]).filter(Boolean);
+  const N = list.length;
+  const active = new Set();
+  if (N && D) {
+    const per = Math.max(1, c.per > 0 ? c.per : D / N), fade = c.cf > 0 ? Math.min(c.cf, per / 3) : 0;
+    const kNow = Math.min(Math.floor(t / per), Math.ceil(D / per) - 1);
+    // segment k covers [k*per - fade, (k+1)*per]; the next one fades in over its tail
+    for (const seg of [kNow, kNow + 1]) {
+      const s0 = seg * per - fade, s1 = (seg + 1) * per;
+      if (t < s0 || t > s1 || seg * per >= D) continue;
+      if (seg > 0 && seg === kNow + 1 && fade === 0) continue;
+      const it = list[seg % N], a = seg === kNow ? 1 : (t - s0) / fade;
+      if (it.type === "video") { syncVideo(it, t - Math.max(0, s0), playing); active.add(it); }
+      drawMedia(it, Math.min(1, a), (t - s0) / (s1 - s0), seg, c);
+    }
+  }
+  for (const it of S.items) if (it.type === "video" && !active.has(it) && !it.el.paused) it.el.pause();
+  if (D) for (const [s, e, txt] of captions(D)) {
+    if (t < s || t > e) continue;
+    const f = c.fadeMs / 1000, a = f ? Math.min(1, (t - s) / f, (e - t) / f) : 1;
+    drawCaption(txt, a, c, k);
+  }
+  if (c.credit) {
+    ctx.save(); ctx.font = `500 ${26 * k}px Inter, sans-serif`; ctx.textAlign = "center"; ctx.globalAlpha = .6;
+    ctx.fillStyle = "#fff"; ctx.shadowColor = "rgba(0,0,0,.5)"; ctx.shadowBlur = 6 * k;
+    ctx.fillText(c.credit, W / 2, 150 * k); ctx.restore();
+  }
+  $("time").textContent = `${fmt(t)} / ${fmt(D)}`;
+}
+function syncVideo(it, local, playing) {
+  const v = it.el, want = local % (v.duration || 1);
+  if (playing) {
+    if (Math.abs(v.currentTime - want) > .35) v.currentTime = want;
+    if (v.paused) v.play().catch(() => {});
+  } else {
+    if (!v.paused) v.pause();
+    if (Math.abs(v.currentTime - want) > .05) { v.currentTime = want; v.onseeked = () => { v.onseeked = null; if (!timer) draw(); }; }
+  }
+}
+
+/* ---------- preview transport ---------- */
+let timer = 0, src = null, startedAt = 0, gainNode = null;
+const scrubT = () => $("scrub").value / 1000 * duration();
+function draw() { frame(scrubT(), false); }
+function startAudio(t0, D, c, extraDest) {
+  const a = AC();
+  src = a.createBufferSource(); src.buffer = S.audio;
+  gainNode = a.createGain(); src.connect(gainNode); gainNode.connect(a.destination);
+  if (extraDest) gainNode.connect(extraDest);
+  const now = a.currentTime, g = gainNode.gain, f = Math.min(c.afade, D / 4);
+  g.setValueAtTime(t0 < .3 ? 0 : 1, now);
+  if (t0 < .3) g.linearRampToValueAtTime(1, now + (.3 - t0));
+  if (f > 0) { const fs = Math.max(now, now + (D - f - t0)); g.setValueAtTime(1, fs); g.linearRampToValueAtTime(0, now + (D - t0)); }
+  src.start(now, c.start + t0, D - t0);
+  startedAt = now - t0;
+}
+function stopAudio() { try { src && src.stop(); } catch (e) {} src = null; }
+function play() {
+  const D = duration(); if (!D) return;
+  let t0 = scrubT(); if (t0 >= D - .1) t0 = 0;
+  AC().resume(); startAudio(t0, D, cfg());
+  $("play").textContent = "❚❚"; $("play").setAttribute("aria-label", "Pause preview");
+  const tick = () => {
+    const t = AC().currentTime - startedAt;
+    if (t >= D) { pause(); $("scrub").value = 0; draw(); return; }
+    $("scrub").value = t / D * 1000; frame(t, true); timer = requestAnimationFrame(tick);
+  };
+  timer = requestAnimationFrame(tick);
+}
+function pause() {
+  cancelAnimationFrame(timer); timer = 0; stopAudio();
+  $("play").textContent = "▶"; $("play").setAttribute("aria-label", "Play preview");
+  for (const it of S.items) if (it.type === "video") it.el.pause();
+}
+$("play").onclick = () => timer ? pause() : play();
+$("scrub").oninput = () => { if (timer) { pause(); play(); } else draw(); };
+
+/* ---------- loading files ---------- */
+async function loadAudio(file) {
+  try {
+    $("msg").className = "msg"; $("msg").textContent = "Reading audio…";
+    const buf = await AC().decodeAudioData(await file.arrayBuffer());
+    clearSample(); S.audio = buf; S.audioName = file.name;
+    $("audioName").textContent = `♪ ${file.name} · ${fmt(buf.duration)}`;
+    $("msg").textContent = ""; C.chunks = null; draw();
+    if ($("autoCaps").checked) transcribe();
+  } catch (e) { $("msg").className = "msg err"; $("msg").textContent = `Couldn't read audio from ${file.name}. Try an MP4, M4A, MP3 or WAV.`; }
+}
+function loadVisual(file) {
+  return new Promise(res => {
+    const url = URL.createObjectURL(file);
+    if (file.type.startsWith("video")) {
+      const v = document.createElement("video");
+      Object.assign(v, { src: url, muted: true, playsInline: true, preload: "auto", loop: true });
+      v.onloadeddata = () => res({ type: "video", el: v, w: v.videoWidth, h: v.videoHeight, url, name: file.name });
+      v.onerror = () => res(null);
+    } else {
+      const im = new Image();
+      im.onload = () => res({ type: "image", el: im, w: im.naturalWidth, h: im.naturalHeight, url, name: file.name });
+      im.onerror = () => res(null); im.src = url;
+    }
+  });
+}
+async function addVisuals(files) {
+  const got = (await Promise.all([...files].filter(f => /^(image|video)\//.test(f.type)).map(loadVisual))).filter(Boolean);
+  const bad = files.length - got.length;
+  if (!got.length) { if (bad) { $("msg").className = "msg err"; $("msg").textContent = "Those files couldn't be opened. Use JPG, PNG, WebP, MP4 or MOV."; } return; }
+  removeSampleItems();
+  S.items.push(...got); reorder(); renderThumbs(); draw();
+  if (bad) { $("msg").className = "msg err"; $("msg").textContent = `${bad} file(s) couldn't be opened and were skipped.`; }
+}
+function removeSampleItems() { S.items = S.items.filter(i => !i.sample); updateSampleNote(); }
+function clearSample() { if (S.audio && !S.audioName) S.audio = null; updateSampleNote(); }
+function updateSampleNote() {
+  const s = !S.audioName || S.items.some(i => i.sample);
+  $("sampleNote").style.display = s ? "" : "none";
+}
+function reorder() {
+  S.order = S.items.map((_, i) => i);
+  if ($("shuffle").checked) for (let i = S.order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [S.order[i], S.order[j]] = [S.order[j], S.order[i]]; }
+}
+function renderThumbs() {
+  const box = $("thumbs"); box.textContent = "";
+  S.items.forEach((it, i) => {
+    const d = document.createElement("div");
+    const m = it.type === "video" ? Object.assign(document.createElement("video"), { src: it.url, muted: true }) : Object.assign(document.createElement("img"), { src: it.url, alt: "" });
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: "×", title: "Remove" });
+    b.setAttribute("aria-label", `Remove ${it.name}`);
+    b.onclick = () => { S.items.splice(i, 1); reorder(); renderThumbs(); draw(); };
+    const em = document.createElement("em"); em.textContent = it.sample ? "sample" : it.type === "video" ? "clip" : String(i + 1);
+    d.append(m, b, em); box.append(d);
+  });
+}
+function dropzone(zone, input, handler) {
+  input.onchange = () => { handler(input.files); input.value = ""; };
+  zone.addEventListener("dragover", e => { e.preventDefault(); zone.classList.add("over"); });
+  zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+  zone.addEventListener("drop", e => { e.preventDefault(); zone.classList.remove("over"); handler(e.dataTransfer.files); });
+}
+dropzone($("audioDrop"), $("audioFile"), f => f[0] && loadAudio(f[0]));
+dropzone($("visDrop"), $("visFiles"), addVisuals);
+
+/* ---------- generated samples ---------- */
+function samplePhoto(pal, seed) {
+  const c = Object.assign(document.createElement("canvas"), { width: 1080, height: 1350 }), g = c.getContext("2d");
+  let r = seed; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  const sky = g.createLinearGradient(0, 0, 0, 1350); pal.sky.forEach((col, i) => sky.addColorStop(i / (pal.sky.length - 1), col));
+  g.fillStyle = sky; g.fillRect(0, 0, 1080, 1350);
+  const sx = 300 + rnd() * 480, sy = 560 + rnd() * 160;
+  const sun = g.createRadialGradient(sx, sy, 0, sx, sy, 420); sun.addColorStop(0, pal.sun); sun.addColorStop(.12, pal.sun); sun.addColorStop(.13, pal.sun + "88"); sun.addColorStop(1, "transparent");
+  g.fillStyle = sun; g.fillRect(0, 0, 1080, 1350);
+  pal.hills.forEach((col, layer) => {
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, 1350);
+    const base = 760 + layer * 150; let y = base - rnd() * 120;
+    for (let x = 0; x <= 1080; x += 40) { y += (rnd() - .5) * 70 - (y - base) * .08; g.lineTo(x, y); }
+    g.lineTo(1080, 1350); g.fill();
+  });
+  const img = g.getImageData(0, 0, 1080, 1350), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (rnd() - .5) * 18; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(img, 0, 0);
+  return { type: "image", el: c, w: 1080, h: 1350, url: c.toDataURL("image/jpeg", .7), name: "sample", sample: true };
+}
+async function sampleAudio() {
+  const sr = 32000, len = 16, oc = new OfflineAudioContext(2, sr * len, sr);
+  const chords = [[220, 277.2, 329.6, 440], [196, 246.9, 293.7, 392], [174.6, 220, 261.6, 349.2], [196, 246.9, 311.1, 392]];
+  const out = oc.createGain(); out.gain.value = .16; out.connect(oc.destination);
+  chords.forEach((ch, i) => ch.forEach((f, j) => {
+    const o = oc.createOscillator(), g = oc.createGain(), p = oc.createStereoPanner();
+    o.type = j % 2 ? "triangle" : "sine"; o.frequency.value = f; o.detune.value = (j - 1.5) * 4; p.pan.value = (j - 1.5) / 2;
+    const t = i * 4; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.25, t + 1.2); g.gain.linearRampToValueAtTime(0, t + 4.6);
+    o.connect(g).connect(p).connect(out); o.start(t); o.stop(t + 4.7);
+  }));
+  for (let b = 0; b < 32; b++) {  // soft pulse
+    const o = oc.createOscillator(), g = oc.createGain(), t = b * .5;
+    o.frequency.value = [440, 659.3, 554.4, 659.3][b % 4] * 2; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.05, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + .45);
+    o.connect(g).connect(out); o.start(t); o.stop(t + .5);
+  }
+  return oc.startRendering();
+}
+const PALS = [
+  { sky: ["#2b1e3f", "#c2536b", "#f4a06b", "#ffd9a0"], sun: "#fff1d0", hills: ["#6b3a4d", "#3d2235", "#1c1020"] },
+  { sky: ["#0f2a44", "#3d6f9a", "#a9c6d9", "#e9e3d6"], sun: "#ffffff", hills: ["#4e6b7c", "#2b4253", "#121f29"] },
+  { sky: ["#3a1a10", "#a8452a", "#e58b4a", "#f6c987"], sun: "#fff3d6", hills: ["#7a3b24", "#4a2014", "#1e0c08"] },
+  { sky: ["#18323a", "#5f8d86", "#d7c59f", "#f2e7cf"], sun: "#fffaf0", hills: ["#556b5d", "#33463b", "#17221b"] },
+];
+S.items = PALS.map((p, i) => samplePhoto(p, 17 + i * 31)); reorder(); renderThumbs();
+sampleAudio().then(b => { if (!S.audio) { S.audio = b; draw(); } }).catch(() => {});
+
+/* ---------- render ---------- */
+let lastBlob = null, lastExt = "mp4";
+function pickType() {
+  const c = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1,mp4a", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+  return c.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
+}
+$("render").onclick = async () => {
+  const c = cfg(), D = duration(c), msg = $("msg");
+  msg.className = "msg";
+  if (!D) { msg.className = "msg err"; msg.textContent = "Add an audio reel first."; return; }
+  if (!S.items.length) { msg.className = "msg err"; msg.textContent = "Add at least one photo or clip."; return; }
+  if (!window.MediaRecorder || !cv.captureStream) { msg.className = "msg err"; msg.textContent = "This browser can't record video. Try Chrome, Edge, Firefox or Safari 17+."; return; }
+  pause();
+  try { await document.fonts.load(`${c.size}px "${c.font}"`); } catch (e) {}
+  const q = +$("quality").value; W = cv.width = q; H = cv.height = q * 16 / 9;
+  const a = AC(); await a.resume();
+  const dest = a.createMediaStreamDestination();
+  const type = pickType(); lastExt = type.includes("mp4") ? "mp4" : "webm";
+  const stream = new MediaStream([...cv.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  const rec = new MediaRecorder(stream, { mimeType: type || undefined, videoBitsPerSecond: q >= 1080 ? 10e6 : 6e6, audioBitsPerSecond: 192000 });
+  const chunks = []; rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  const done = new Promise(r => rec.onstop = r);
+  ["render", "play", "scrub"].forEach(id => $(id).disabled = true);
+  $("bar").style.display = "block"; $("result").style.display = "none";
+  msg.textContent = "Recording… keep this tab visible.";
+  frame(0, true); rec.start(250); startAudio(0, D, c, dest);
+  await new Promise(res => {
+    const tick = () => {
+      const t = a.currentTime - startedAt;
+      if (t >= D) return res();
+      frame(t, true); $("bar").firstChild.style.width = (t / D * 100) + "%";
+      $("scrub").value = t / D * 1000; requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  frame(D - .001, true); stopAudio(); rec.stop(); await done;
+  for (const it of S.items) if (it.type === "video") it.el.pause();
+  lastBlob = new Blob(chunks, { type: (type || "video/webm").split(";")[0] });
+  W = cv.width = 1080; H = cv.height = 1920; draw();
+  ["render", "play", "scrub"].forEach(id => $(id).disabled = false);
+  $("bar").style.display = "none";
+  msg.textContent = `Done: ${fmt(D)}, ${(lastBlob.size / 1048576).toFixed(1)} MB ${lastExt.toUpperCase()}.`;
+  const out = $("out"); if (out.src) URL.revokeObjectURL(out.src);
+  out.src = URL.createObjectURL(lastBlob); $("result").style.display = "block"; $("saveMsg").textContent = "";
+  out.scrollIntoView({ block: "nearest", behavior: "smooth" });
+};
+$("again").onclick = () => { $("result").style.display = "none"; $("out").pause(); };
+let downloads = null;
+$("save").onclick = async () => {
+  const m = $("saveMsg");
+  if (!lastBlob) return;
+  if (!downloads) {
+    if (window.claude) { m.textContent = "Downloading isn't available in this view. Right-click the video (or long-press on a phone) and choose Save video."; return; }
+    const link = Object.assign(document.createElement("a"), { href: $("out").src, download: `reel-remix-${Date.now()}.${lastExt}` });
+    document.body.append(link); link.click(); link.remove(); m.textContent = "Saved to your downloads."; return;
+  }
+  try { await downloads.save({ filename: `reel-remix-${Date.now()}.${lastExt}`, data: lastBlob }); m.textContent = "Saved."; }
+  catch (e) {
+    m.textContent = e && e.code === "declined" ? "Download cancelled." : e && e.code === "rate_limited" ? "A download prompt is already open. Try again in a moment." : "Downloading isn't available here. Right-click the video and choose Save video.";
+  }
+};
+window.claude?.use?.("downloads").then(d => { downloads = d; }).catch(() => {});
+
+/* ---------- automatic captions (Whisper, in a worker) ---------- */
+const C = { chunks: null, edited: false, worker: null, busy: false };
+function capStatus(t, err) { const m = $("capStatus"); m.className = "msg" + (err ? " err" : ""); m.textContent = t; }
+function capBar(f) { $("capBar").style.display = f == null ? "none" : "block"; if (f != null) $("capBar").firstChild.style.width = Math.round(f * 100) + "%"; }
+function worker() {
+  if (!C.worker) C.worker = new Worker("asr.js", { type: "module" });
+  return C.worker;
+}
+async function transcribe() {
+  if (C.busy) return;
+  if (!S.audio || !S.audioName) { capStatus("Add your audio in step 1 first.", true); return; }
+  C.busy = true; $("transcribe").disabled = true; capBar(0);
+  try {
+    capStatus("Preparing audio…");
+    const n = Math.ceil(S.audio.duration * 16000), oc = new OfflineAudioContext(1, n, 16000);
+    const src = oc.createBufferSource(); src.buffer = S.audio; src.connect(oc.destination); src.start();
+    const audio = (await oc.startRendering()).getChannelData(0);
+    const files = {};
+    const chunks = await new Promise((res, rej) => {
+      let w; try { w = worker(); } catch (e) { return rej(e); }
+      w.onerror = e => rej(new Error(e.message || "The speech model couldn't start in this browser."));
+      w.onmessage = ({ data: d }) => {
+        if (d.type === "progress" && d.status === "progress" && d.total) {
+          files[d.file] = [d.loaded, d.total];
+          const v = Object.values(files), got = v.reduce((a, x) => a + x[0], 0), tot = v.reduce((a, x) => a + x[1], 0);
+          capStatus(`Loading the speech model, first time only: ${(got / 1048576).toFixed(0)} of ${(tot / 1048576).toFixed(0)} MB`); capBar(got / tot);
+        } else if (d.type === "status") { capStatus("Listening for words…"); capBar(1); }
+        else if (d.type === "done") res(d.chunks);
+        else if (d.type === "error") rej(new Error(d.message));
+      };
+      w.postMessage({ audio, language: $("capLang").value }, [audio.buffer]);
+    });
+    C.chunks = cleanChunks(chunks, S.audio.duration); C.edited = false;
+    if (!C.chunks.length) capStatus("No words heard: this track sounds instrumental. Write your own captions above.");
+    else { applyAutoCaps(); capStatus(`Wrote ${$("captions").value.split("\n").length} captions from the audio. Edit them as you like.`); }
+  } catch (e) {
+    C.worker?.terminate(); C.worker = null;
+    capStatus("Couldn't transcribe: " + (e.message || e), true);
+  }
+  C.busy = false; $("transcribe").disabled = false; capBar(null);
+}
+function cleanChunks(chunks, dur) {
+  const junk = /^(thank you( for watching)?|thanks for watching|you|subtitles by.*|\.+)[.!]?$/i;
+  return chunks.map(ch => ({
+    s: ch.timestamp?.[0] ?? 0, e: ch.timestamp?.[1] ?? dur,
+    text: String(ch.text || "").replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|[♪♫]/g, "").replace(/\s+/g, " ").trim()
+  })).filter(c => c.text && !junk.test(c.text) && c.e > c.s);
+}
+function applyAutoCaps() {
+  if (!C.chunks) return;
+  const c = cfg(), D = duration(c), max = num("capWords", 6), out = [];
+  const ts = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+  for (const ch of C.chunks) {
+    const words = ch.text.split(" "), groups = Math.ceil(words.length / max), size = Math.ceil(words.length / groups);
+    const parts = []; for (let i = 0; i < words.length; i += size) parts.push(words.slice(i, i + size).join(" "));
+    const total = parts.reduce((a, p) => a + p.length, 0); let a = ch.s;
+    for (const p of parts) {
+      const b = a + (ch.e - ch.s) * p.length / total;
+      const rs = Math.max(0, a - c.start), re = Math.min(D, b - c.start);
+      if (re - rs > .2) out.push(`${ts(rs)}-${ts(re)} ${p.replace(/[,.;:]+$/, "")}`);
+      a = b;
+    }
+  }
+  $("captions").value = out.join("\n"); if (!timer) draw();
+}
+$("transcribe").onclick = transcribe;
+$("captions").addEventListener("input", e => { if (e.isTrusted) C.edited = true; });
+
+/* ---------- live updates ---------- */
+const outs = ["capWords", "size", "opacity", "margin", "spacing", "shadow", "fadeMs"];
+const showOuts = () => outs.forEach(id => $(id + "_o").textContent = $(id).value);
+$("f").addEventListener("submit", e => e.preventDefault());
+$("f").addEventListener("input", e => {
+  if (e.target.id === "shuffle") { reorder(); renderThumbs(); }
+  if (["audioStart", "maxDur", "capWords"].includes(e.target.id) && C.chunks && !C.edited) applyAutoCaps();
+  if (e.target.id === "font") document.fonts.load(`40px "${$("font").value}"`).then(() => timer || draw()).catch(() => {});
+  showOuts(); if (!timer) draw();
+});
+addEventListener("keydown", e => { if (e.code === "Space" && e.target === document.body) { e.preventDefault(); $("play").click(); } });
+showOuts(); updateSampleNote(); draw();
+document.fonts.ready.then(() => timer || draw());
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

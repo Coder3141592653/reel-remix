@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reel Remix</title>
+<style>
+  :root { --bg:#0e0e10; --panel:#17171a; --line:#2a2a2f; --text:#ececf0; --muted:#8b8b95; --accent:#e8d5b0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+  header { padding:28px 32px 8px; }
+  h1 { margin:0; font-weight:600; letter-spacing:.5px; font-size:22px; }
+  header p { margin:4px 0 0; color:var(--muted); }
+  main { display:grid; grid-template-columns: minmax(0,1fr) 380px; gap:28px; padding:20px 32px 48px; max-width:1240px; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } aside { order:-1; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px 22px; margin-bottom:18px; }
+  h2 { margin:0 0 14px; font-size:13px; text-transform:uppercase; letter-spacing:1.5px; color:var(--accent); font-weight:600; }
+  label { display:block; color:var(--muted); font-size:12px; margin:12px 0 5px; }
+  input[type=text], input[type=url], input[type=number], textarea, select {
+    width:100%; background:#0f0f12; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 11px; font:inherit; }
+  textarea { resize:vertical; min-height:84px; font-family: ui-monospace, Menlo, monospace; font-size:13px; }
+  input[type=file] { color:var(--muted); font-size:12px; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .row { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr)); gap:0 14px; }
+  .checks { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:14px; }
+  .checks label { display:flex; align-items:center; gap:6px; margin:0; color:var(--text); font-size:13px; }
+  .hint { color:var(--muted); font-size:12px; margin-top:6px; }
+  .or { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:1px; margin:10px 0 0; }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; }
+  button { background:var(--accent); color:#1a1a1a; border:0; border-radius:10px; padding:13px 22px; font:600 15px inherit; cursor:pointer; width:100%; }
+  button:disabled { opacity:.5; cursor:wait; }
+  aside { position:sticky; top:20px; align-self:start; }
+  .phone { width:100%; aspect-ratio:9/16; border-radius:18px; overflow:hidden; position:relative; background:linear-gradient(160deg,#3b3b44,#16161a 60%,#2b2622); border:1px solid var(--line); background-size:cover; background-position:center; }
+  .phone video { width:100%; height:100%; object-fit:cover; display:block; }
+  #cap { position:absolute; left:8.3%; right:8.3%; text-align:center; white-space:pre-line; transition:all .15s; }
+  .status { margin-top:14px; font-size:13px; }
+  .log { max-height:180px; overflow:auto; background:#0b0b0d; border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:11px/1.45 ui-monospace,Menlo,monospace; color:#9a9aa5; white-space:pre-wrap; margin-top:8px; display:none; }
+  .err { color:#ff8a80; white-space:pre-wrap; }
+  a.dl { display:block; text-align:center; margin-top:10px; color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Reel Remix</h1>
+  <p>Pair a soundtrack from one reel with photography from others, finished with quiet captions.</p>
+</header>
+
+<form id="f">
+<main>
+<div>
+  <section>
+    <h2>1 · Audio</h2>
+    <label>Reel link to take the audio from</label>
+    <input type="url" name="audio_url" placeholder="https://www.instagram.com/reel/…">
+    <div class="or">or upload</div>
+    <input type="file" name="audio_file" accept="audio/*,video/*">
+    <div class="row">
+      <div><label>Start at (sec or m:ss)</label><input type="text" name="audio_start" value="0"></div>
+      <div><label>Max length (sec, 0 = full)</label><input type="number" name="max_duration" value="0" min="0" step="0.5"></div>
+      <div><label>Audio fade out (sec)</label><input type="number" name="audio_fade" value="1" min="0" step="0.1"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2 · Photography</h2>
+    <label>Reel / post links: one per line (photos, carousels or videos)</label>
+    <textarea name="visual_urls" placeholder="https://www.instagram.com/p/…&#10;https://www.instagram.com/reel/…"></textarea>
+    <div class="or">and/or upload</div>
+    <input type="file" name="visual_files" id="visual_files" multiple accept="image/*,video/*">
+    <div class="row">
+      <div><label>Seconds per shot (0 = auto)</label><input type="number" name="seconds_per_item" value="0" min="0" step="0.5"></div>
+      <div><label>Crossfade (sec)</label><input type="number" name="crossfade" value="0.4" min="0" step="0.1"></div>
+      <div><label>Framing</label>
+        <select name="fit"><option value="fill">Fill (crop to 9:16)</option><option value="fit">Fit (blurred backdrop)</option></select></div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" name="ken_burns" checked> Slow zoom on photos</label>
+      <label><input type="checkbox" name="shuffle"> Shuffle order</label>
+    </div>
+  </section>
+
+  <section>
+    <h2>3 · Captions</h2>
+    <label>One caption per line. Untimed lines are spaced evenly; add times like <code>0:03-0:07 text</code>. Use <code> / </code> for a line break.</label>
+    <textarea name="captions" id="captions" rows="5" placeholder="the light came in slowly&#10;0:08-0:12 and stayed / a little longer"></textarea>
+    <div class="row">
+      <div><label>Font</label><input type="text" name="font" id="font" value="Helvetica Neue" list="fonts">
+        <datalist id="fonts"><option>Helvetica Neue</option><option>Inter</option><option>Georgia</option><option>Playfair Display</option><option>Futura</option><option>Courier New</option><option>DejaVu Sans</option></datalist></div>
+      <div><label>Color</label><input type="text" name="color" id="color" value="#FFFFFF"></div>
+      <div><label>Position</label>
+        <select name="position" id="position"><option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option></select></div>
+    </div>
+    <div class="row">
+      <div><label>Size <span id="size_v"></span></label><input type="range" name="size" id="size" min="24" max="110" value="46"></div>
+      <div><label>Opacity <span id="opacity_v"></span></label><input type="range" name="opacity" id="opacity" min="20" max="100" value="90"></div>
+      <div><label>Edge margin <span id="margin_v"></span></label><input type="range" name="margin" id="margin" min="40" max="700" value="260"></div>
+    </div>
+    <div class="row">
+      <div><label>Letter spacing <span id="letter_spacing_v"></span></label><input type="range" name="letter_spacing" id="letter_spacing" min="0" max="12" step="0.5" value="1"></div>
+      <div><label>Shadow <span id="shadow_v"></span></label><input type="range" name="shadow" id="shadow" min="0" max="6" step="0.5" value="1.5"></div>
+      <div><label>Fade (ms) <span id="fade_ms_v"></span></label><input type="range" name="fade_ms" id="fade_ms" min="0" max="1500" step="50" value="400"></div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" name="uppercase" id="uppercase"> Uppercase</label>
+      <label><input type="checkbox" name="italic" id="italic"> Italic</label>
+      <label><input type="checkbox" name="bold" id="bold"> Bold</label>
+      <label><input type="checkbox" name="box" id="box"> Soft background box</label>
+    </div>
+  </section>
+
+  <section>
+    <details>
+      <summary>Instagram login (needed if downloads fail)</summary>
+      <label>Use cookies from a browser where you're logged in to Instagram</label>
+      <select name="browser"><option value="">None</option><option>chrome</option><option>firefox</option><option>safari</option><option>edge</option><option>brave</option></select>
+      <div class="or">or upload a cookies.txt (Netscape format)</div>
+      <input type="file" name="cookies" accept=".txt">
+      <div class="hint">Cookies stay on your machine; they're only passed to yt-dlp / gallery-dl.</div>
+    </details>
+  </section>
+</div>
+
+<aside>
+  <div class="phone" id="phone"><div id="cap"></div></div>
+  <div style="margin-top:16px"><button id="go" type="submit">Create reel</button></div>
+  <div class="status" id="status"></div>
+  <div class="log" id="log"></div>
+</aside>
+</main>
+</form>
+
+<script>
+const $ = id => document.getElementById(id);
+const sliders = ["size","opacity","margin","letter_spacing","shadow","fade_ms"];
+
+function preview(e) {
+  if (e && $("result")) { $("result").remove(); }   // editing again → back to live preview
+  $("cap").style.display = "";
+  sliders.forEach(s => $(s + "_v").textContent = $(s).value);
+  const cap = $("cap"), phone = $("phone");
+  const k = phone.clientWidth / 1080;                       // canvas → preview scale
+  const firstCap = ($("captions").value.split("\n").find(l => l.trim()) || "the light came in slowly")
+      .replace(/^\s*\[?\s*[\d:.]+\s*-\s*[\d:.]+\s*\]?\s*\|?\s*/, "").replace(/ \/ |\\n/g, "\n");
+  cap.textContent = $("uppercase").checked ? firstCap.toUpperCase() : firstCap;
+  const op = $("opacity").value / 100, sh = +$("shadow").value;
+  Object.assign(cap.style, {
+    fontFamily: `"${$("font").value}", sans-serif`,
+    fontSize: ($("size").value * k * 0.78) + "px",         // ASS size ≈ cap-height-ish
+    color: $("color").value, opacity: op,
+    letterSpacing: ($("letter_spacing").value * k) + "px",
+    fontStyle: $("italic").checked ? "italic" : "normal",
+    fontWeight: $("bold").checked ? 700 : 400,
+    textShadow: sh && !$("box").checked ? `${sh*k}px ${sh*k}px ${sh*k*2}px rgba(0,0,0,.6)` : "none",
+    background: $("box").checked ? "rgba(0,0,0,.45)" : "transparent",
+    padding: $("box").checked ? `${4*k*3}px ${8*k*3}px` : "0",
+    left: $("box").checked ? "50%" : "8.3%", right: $("box").checked ? "auto" : "8.3%",
+    transform: "none", top: "auto", bottom: "auto",
+  });
+  const m = $("margin").value * k, pos = $("position").value;
+  if (pos === "bottom") cap.style.bottom = m + "px";
+  else if (pos === "top") cap.style.top = m + "px";
+  else { cap.style.top = "50%"; cap.style.transform = "translateY(-50%)"; }
+  if ($("box").checked) cap.style.transform = (cap.style.transform === "none" ? "" : cap.style.transform + " ") + "translateX(-50%)";
+}
+document.querySelectorAll("input,select,textarea").forEach(el => el.addEventListener("input", preview));
+window.addEventListener("resize", () => preview());
+$("visual_files").addEventListener("change", e => {
+  const img = [...e.target.files].find(f => f.type.startsWith("image/"));
+  $("phone").style.backgroundImage = img ? `url(${URL.createObjectURL(img)})` : "";
+});
+preview();
+
+$("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = $("go"), st = $("status"), log = $("log");
+  btn.disabled = true; btn.textContent = "Working…"; log.style.display = "block"; log.textContent = "";
+  st.innerHTML = "Uploading…";
+  try {
+    const r = await fetch("/api/remix", { method: "POST", body: new FormData(e.target) });
+    const { id } = await r.json();
+    while (true) {
+      await new Promise(r => setTimeout(r, 1200));
+      const j = await (await fetch("/api/jobs/" + id)).json();
+      log.textContent = j.log.join("\n"); log.scrollTop = log.scrollHeight;
+      if (j.status === "running") { st.textContent = j.stage + "…"; continue; }
+      if (j.status === "error") { st.innerHTML = `<div class="err"></div>`; st.firstChild.textContent = j.error; break; }
+      st.innerHTML = "Done.";
+      const src = "/outputs/" + encodeURIComponent(j.output);
+      $("phone").insertAdjacentHTML("afterbegin", `<video id="result" src="${src}" controls autoplay playsinline loop></video>`);
+      $("cap").style.display = "none";
+      st.innerHTML += `<a class="dl" href="${src}?dl=1">Download ${j.output}</a>`;
+      break;
+    }
+  } catch (err) { st.innerHTML = `<div class="err">${err}</div>`; }
+  btn.disabled = false; btn.textContent = "Create reel";
+});
+</script>
+</body>
+</html>
