@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reel Remix</title>
-<meta name="claude:search" content="A browser-based reel maker that sets photographs and clips to the soundtrack of another video and adds subtle, styled captions. You drop in an audio or video file and some photos, get captions transcribed automatically from the audio, adjust timing, crossfades, slow zoom and caption type, preview it live in a 9:16 phone frame, then render a vertical video. Dark darkroom look with a red safelight accent; similar to a slideshow or short-video editor.">
+<meta name="claude:search" content="A browser-based reel maker that sets photographs and clips to the soundtrack of another video and adds subtle, styled captions. You drop in an audio or video file and some photos, get captions transcribed and timed word by word from the audio, with a glossary and SRT export, adjust timing, crossfades, slow zoom and caption type, preview it live in a 9:16 phone frame, then render a vertical video. Dark darkroom look with a red safelight accent; similar to a slideshow or short-video editor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=Inter:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=DM+Sans:ital,wght@0,400;0,700;1,400&family=Space+Grotesk:wght@400;700&family=IBM+Plex+Mono:ital,wght@0,400;0,600;1,400&display=swap">
 <style>
@@ -148,14 +148,23 @@ footer .in{max-width:1240px;margin:auto;display:flex;gap:16px;flex-wrap:wrap;jus
 
   <div class="card">
     <h2>Captions <span>step 3</span></h2>
-    <p class="note">When you add your audio, the words in it are written out and timed for you. Edit them freely. Untimed lines are spaced evenly; start a line with <code>0:04-0:08</code> to time it, and use <code> / </code> for a line break.</p>
+    <p class="note">When you add your audio, the words in it are transcribed and timed word by word, then broken into captions at natural pauses. Edit them freely. Untimed lines are spaced evenly; start a line with <code>0:04-0:08</code> to time it, and use <code> / </code> for a line break.</p>
     <div class="auto">
       <div class="checks"><label><input type="checkbox" id="autoCaps" checked> Write captions from the audio automatically</label></div>
       <div class="grid">
+        <div><label for="capMode">Accuracy</label><select id="capMode"><option value="best">Best: large model</option><option value="fast">Fast: small model</option></select></div>
         <div><label for="capLang">Language</label><select id="capLang"><option value="">Detect</option><option value="english">English</option><option value="spanish">Spanish</option><option value="french">French</option><option value="german">German</option><option value="italian">Italian</option><option value="portuguese">Portuguese</option><option value="dutch">Dutch</option><option value="japanese">Japanese</option><option value="korean">Korean</option><option value="chinese">Chinese</option><option value="hindi">Hindi</option><option value="arabic">Arabic</option></select></div>
-        <div><label for="capWords">Words per caption <output id="capWords_o"></output></label><input type="range" id="capWords" min="2" max="12" value="6"></div>
+        <div><label for="capChars">Max characters per caption <output id="capChars_o"></output></label><input type="range" id="capChars" min="12" max="60" value="32"></div>
       </div>
-      <div class="autorow"><button class="btn ghost" id="transcribe" type="button">Transcribe audio</button><span class="msg" id="capStatus">Captions are written on this device; your audio isn't sent anywhere.</span></div>
+      <p class="note" id="modeNote"></p>
+      <label for="glossary">Names and terms to spell right, one per line</label>
+      <textarea id="glossary" rows="2" style="min-height:64px" placeholder="Fujifilm&#10;Big Sur&#10;Paul Clark"></textarea>
+      <div class="autorow">
+        <button class="btn ghost" id="transcribe" type="button">Transcribe audio</button>
+        <button class="btn ghost" id="srtSave" type="button">Download .srt</button>
+        <label class="btn ghost" style="margin:0;color:#f4ebe4;font-size:16px">Import .srt<input type="file" id="srtFile" accept=".srt,.vtt,text/plain" hidden></label>
+      </div>
+      <div class="msg" id="capStatus">Captions are written on this device; your audio isn't sent anywhere.</div>
       <div class="bar" id="capBar"><i></i></div>
     </div>
     <textarea id="captions">the light came in slowly
@@ -214,7 +223,7 @@ and stayed / a little longer
   <div class="steps">
     <div><h3>Sound sets the length</h3><p>The reel's audio, trimmed to your start time and length, decides how long the video runs. It fades in briefly and fades out at the end.</p></div>
     <div><h3>Photos share the time</h3><p>Each shot gets an equal slice, or the seconds you choose, cycling if the song outlasts them. Photos drift with a slow zoom, alternating in and out.</p></div>
-    <div><h3>Captions keep quiet</h3><p>The words in your audio are transcribed on this device by a speech model (Whisper) and timed to when they're heard. Small type, soft shadow and gentle fades by default.</p></div>
+    <div><h3>Captions keep quiet</h3><p>A large speech model (Whisper large-v3-turbo) writes the words, a small one times each word, and the two are aligned, all on this device. A glossary fixes names, and captions export as .srt. Small type, soft shadow and gentle fades by default.</p></div>
     <div><h3>Render in real time</h3><p>Export plays the reel once while recording it, so a 30 second reel takes 30 seconds. Keep this tab in view while it runs.</p></div>
   </div>
 </div></section>
@@ -247,6 +256,7 @@ and stayed / a little longer
 
 <footer><div class="in"><span>Reel Remix: runs entirely in your browser.</span><span>Files you add never leave this page.</span></div></footer>
 
+<script src="captions.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -439,7 +449,7 @@ async function loadAudio(file) {
     const buf = await AC().decodeAudioData(await file.arrayBuffer());
     clearSample(); S.audio = buf; S.audioName = file.name;
     $("audioName").textContent = `♪ ${file.name} · ${fmt(buf.duration)}`;
-    $("msg").textContent = ""; C.chunks = null; draw();
+    $("msg").textContent = ""; C.words = null; draw();
     if ($("autoCaps").checked) transcribe();
   } catch (e) { $("msg").className = "msg err"; $("msg").textContent = `Couldn't read audio from ${file.name}. Try an MP4, M4A, MP3 or WAV.`; }
 }
@@ -591,29 +601,34 @@ $("render").onclick = async () => {
 };
 $("again").onclick = () => { $("result").style.display = "none"; $("out").pause(); };
 let downloads = null;
-$("save").onclick = async () => {
-  const m = $("saveMsg");
-  if (!lastBlob) return;
+async function saveFile(blob, filename, report) {
   if (!downloads) {
-    if (window.claude) { m.textContent = "Downloading isn't available in this view. Right-click the video (or long-press on a phone) and choose Save video."; return; }
-    const link = Object.assign(document.createElement("a"), { href: $("out").src, download: `reel-remix-${Date.now()}.${lastExt}` });
-    document.body.append(link); link.click(); link.remove(); m.textContent = "Saved to your downloads."; return;
+    if (window.claude) { report("Downloading isn't available in this view."); return; }
+    const url = URL.createObjectURL(blob), link = Object.assign(document.createElement("a"), { href: url, download: filename });
+    document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+    report("Saved to your downloads."); return;
   }
-  try { await downloads.save({ filename: `reel-remix-${Date.now()}.${lastExt}`, data: lastBlob }); m.textContent = "Saved."; }
-  catch (e) {
-    m.textContent = e && e.code === "declined" ? "Download cancelled." : e && e.code === "rate_limited" ? "A download prompt is already open. Try again in a moment." : "Downloading isn't available here. Right-click the video and choose Save video.";
-  }
-};
+  try { await downloads.save({ filename, data: blob }); report("Saved."); }
+  catch (e) { report(e?.code === "declined" ? "Download cancelled." : e?.code === "rate_limited" ? "A download prompt is already open. Try again in a moment." : "Downloading isn't available here."); }
+}
+$("save").onclick = () => lastBlob && saveFile(lastBlob, `reel-remix-${Date.now()}.${lastExt}`, t => $("saveMsg").textContent = t);
 window.claude?.use?.("downloads").then(d => { downloads = d; }).catch(() => {});
 
-/* ---------- automatic captions (Whisper, in a worker) ---------- */
-const C = { chunks: null, edited: false, worker: null, busy: false };
+/* ---------- automatic captions ----------
+   Whisper runs in asr.js (a worker); captions.js aligns, cleans, applies the glossary and groups words. */
+const RC = self.ReelCaptions;
+const C = { words: null, edited: false, worker: null, busy: false };
+const hasGPU = !!navigator.gpu, mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+if (!hasGPU || mobile) $("capMode").value = "fast";
+function modeNote() {
+  $("modeNote").textContent = $("capMode").value === "fast"
+    ? "Small model, about 60 MB. Quick, but less accurate on singing and names."
+    : hasGPU ? "The large Whisper model, the kind cloud transcription services run, here on your graphics card. About 550–730 MB downloads the first time, then it's cached."
+    : "This browser has no WebGPU, so the large model runs on the processor: expect a few minutes per 30 seconds of audio. About 750 MB downloads the first time.";
+}
 function capStatus(t, err) { const m = $("capStatus"); m.className = "msg" + (err ? " err" : ""); m.textContent = t; }
 function capBar(f) { $("capBar").style.display = f == null ? "none" : "block"; if (f != null) $("capBar").firstChild.style.width = Math.round(f * 100) + "%"; }
-function worker() {
-  if (!C.worker) C.worker = new Worker("asr.js", { type: "module" });
-  return C.worker;
-}
+function worker() { return C.worker || (C.worker = new Worker("asr.js", { type: "module" })); }
 async function transcribe() {
   if (C.busy) return;
   if (!S.audio || !S.audioName) { capStatus("Add your audio in step 1 first.", true); return; }
@@ -624,63 +639,66 @@ async function transcribe() {
     const src = oc.createBufferSource(); src.buffer = S.audio; src.connect(oc.destination); src.start();
     const audio = (await oc.startRendering()).getChannelData(0);
     const files = {};
-    const chunks = await new Promise((res, rej) => {
+    const result = await new Promise((res, rej) => {
       let w; try { w = worker(); } catch (e) { return rej(e); }
       w.onerror = e => rej(new Error(e.message || "The speech model couldn't start in this browser."));
       w.onmessage = ({ data: d }) => {
         if (d.type === "progress" && d.status === "progress" && d.total) {
-          files[d.file] = [d.loaded, d.total];
-          const v = Object.values(files), got = v.reduce((a, x) => a + x[0], 0), tot = v.reduce((a, x) => a + x[1], 0);
-          capStatus(`Loading the speech model, first time only: ${(got / 1048576).toFixed(0)} of ${(tot / 1048576).toFixed(0)} MB`); capBar(got / tot);
-        } else if (d.type === "status") { capStatus("Listening for words…"); capBar(1); }
-        else if (d.type === "done") res(d.chunks);
+          files[d.stage + d.file] = [d.loaded, d.total, d.stage];
+          const v = Object.values(files).filter(x => x[2] === d.stage), got = v.reduce((a, x) => a + x[0], 0), tot = v.reduce((a, x) => a + x[1], 0);
+          capStatus(`Downloading the ${d.stage === "best" ? "large" : "timing"} model, first time only: ${(got / 1048576).toFixed(0)} of ${(tot / 1048576).toFixed(0)} MB`); capBar(got / tot);
+        } else if (d.type === "status") { capStatus(d.text); capBar(d.stage === "best" ? 0.5 : 0.2); }
+        else if (d.type === "done") res(d);
         else if (d.type === "error") rej(new Error(d.message));
       };
-      w.postMessage({ audio, language: $("capLang").value }, [audio.buffer]);
+      w.postMessage({ audio, language: $("capLang").value, mode: $("capMode").value }, [audio.buffer]);
     });
-    C.chunks = cleanChunks(chunks, S.audio.duration); C.edited = false;
-    if (!C.chunks.length) capStatus("No words heard: this track sounds instrumental. Write your own captions above.");
-    else { applyAutoCaps(); capStatus(`Wrote ${$("captions").value.split("\n").length} captions from the audio. Edit them as you like.`); }
+    C.words = result.words; C.edited = false;
+    const count = applyAutoCaps();
+    capStatus(count ? `Wrote ${count} captions with the ${result.engine === "best" ? "large" : "small"} model. Edit them as you like.`
+      : "No words heard: this track sounds instrumental. Write your own captions above.");
   } catch (e) {
     C.worker?.terminate(); C.worker = null;
     capStatus("Couldn't transcribe: " + (e.message || e), true);
   }
   C.busy = false; $("transcribe").disabled = false; capBar(null);
 }
-function cleanChunks(chunks, dur) {
-  const junk = /^(thank you( for watching)?|thanks for watching|you|subtitles by.*|\.+)[.!]?$/i;
-  return chunks.map(ch => ({
-    s: ch.timestamp?.[0] ?? 0, e: ch.timestamp?.[1] ?? dur,
-    text: String(ch.text || "").replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|[♪♫]/g, "").replace(/\s+/g, " ").trim()
-  })).filter(c => c.text && !junk.test(c.text) && c.e > c.s);
-}
+const glossary = () => $("glossary").value.split(/\n|,/).map(t => t.trim()).filter(Boolean);
+const ts = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
 function applyAutoCaps() {
-  if (!C.chunks) return;
-  const c = cfg(), D = duration(c), max = num("capWords", 6), out = [];
-  const ts = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
-  for (const ch of C.chunks) {
-    const words = ch.text.split(" "), groups = Math.ceil(words.length / max), size = Math.ceil(words.length / groups);
-    const parts = []; for (let i = 0; i < words.length; i += size) parts.push(words.slice(i, i + size).join(" "));
-    const total = parts.reduce((a, p) => a + p.length, 0); let a = ch.s;
-    for (const p of parts) {
-      const b = a + (ch.e - ch.s) * p.length / total;
-      const rs = Math.max(0, a - c.start), re = Math.min(D, b - c.start);
-      if (re - rs > .2) out.push(`${ts(rs)}-${ts(re)} ${p.replace(/[,.;:]+$/, "")}`);
-      a = b;
-    }
-  }
-  $("captions").value = out.join("\n"); if (!timer) draw();
+  if (!C.words) return 0;
+  const c = cfg();
+  const words = RC.applyGlossary(RC.clean(C.words), glossary());
+  const caps = RC.group(words, { maxChars: num("capChars", 32), start: c.start, duration: duration(c) });
+  $("captions").value = caps.map(k => `${ts(k.s)}-${ts(k.e)} ${k.text}`).join("\n");
+  if (!timer) draw();
+  return caps.length;
 }
 $("transcribe").onclick = transcribe;
 $("captions").addEventListener("input", e => { if (e.isTrusted) C.edited = true; });
+$("capMode").addEventListener("change", modeNote); modeNote();
+$("srtSave").onclick = () => {
+  const caps = captions(duration()).map(([s, e, text]) => ({ s, e, text }));
+  if (!caps.length) return capStatus("There are no captions to save yet.", true);
+  saveFile(new Blob([RC.toSRT(caps)], { type: "text/plain" }), `reel-captions-${Date.now()}.srt`, t => capStatus(t));
+};
+$("srtFile").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  const caps = RC.parseSRT(await f.text());
+  if (!caps.length) return capStatus(`No captions found in ${f.name}.`, true);
+  $("captions").value = caps.map(k => `${ts(k.s)}-${ts(k.e)} ${k.text}`).join("\n");
+  C.edited = true; if (!timer) draw();
+  capStatus(`Imported ${caps.length} captions from ${f.name}.`);
+};
 
 /* ---------- live updates ---------- */
-const outs = ["capWords", "size", "opacity", "margin", "spacing", "shadow", "fadeMs"];
+const outs = ["capChars", "size", "opacity", "margin", "spacing", "shadow", "fadeMs"];
 const showOuts = () => outs.forEach(id => $(id + "_o").textContent = $(id).value);
 $("f").addEventListener("submit", e => e.preventDefault());
 $("f").addEventListener("input", e => {
   if (e.target.id === "shuffle") { reorder(); renderThumbs(); }
-  if (["audioStart", "maxDur", "capWords"].includes(e.target.id) && C.chunks && !C.edited) applyAutoCaps();
+  if (["audioStart", "maxDur", "capChars", "glossary"].includes(e.target.id) && C.words && !C.edited) applyAutoCaps();
   if (e.target.id === "font") document.fonts.load(`40px "${$("font").value}"`).then(() => timer || draw()).catch(() => {});
   showOuts(); if (!timer) draw();
 });

@@ -28,4 +28,8 @@ The audio and photographs belong to their creators. Get permission before postin
 ## Website version
 `docs/index.html` is a standalone, browser-only version of Reel Remix. It does the same remix in the page with canvas, Web Audio and MediaRecorder, with a live 9:16 preview, and renders an MP4 (or WebM) in real time. A web page isn't allowed to download from Instagram, so the website works from files you drop in. Use the Python app above when you want to paste reel links.
 
-Automatic captions: when you add audio on the website, the words are transcribed on your device by Whisper (whisper-tiny, run with Transformers.js; model files in `docs/models/`), then timed and split into short captions you can edit. Nothing is uploaded. The site is published with GitHub Pages from the `docs/` folder.
+Automatic captions: when you add audio on the website, the words are transcribed on your device in two passes, the way services like Any2Text and WhisperX work:
+1. **Timing:** whisper-tiny with word timestamps (`docs/models/`, about 60 MB) times every word.
+2. **Words (Best mode):** Whisper large-v3-turbo (loaded from the Hugging Face hub, run on WebGPU where available, about 550–730 MB the first time, then cached) writes the transcript, and `docs/captions.js` aligns its words to pass 1's timings.
+
+Captions are then split at sentence ends and pauses into balanced lines under a character limit. A glossary of names and terms corrects near-misses, and captions export and import as `.srt`. Fast mode uses pass 1 alone. Nothing is uploaded. The site is published with GitHub Pages from the `docs/` folder.
