@@ -78,6 +78,9 @@ input[type=range]{width:100%;accent-color:var(--red);height:28px}
 .msg.err{color:#ff9a8f}
 .result{display:none;margin-top:14px;background:#ffffff0d;border:1px solid #ffffff1f;border-radius:14px;padding:12px}
 .result video{width:100%;border-radius:10px;display:block;max-height:420px;background:#000}
+.iglink{margin-top:12px}.iglink label{margin-top:4px}
+.linkrow{display:flex;gap:10px}.linkrow input{flex:1}.linkrow .btn{flex:none}
+.iglink .msg{margin-top:6px}.iglink code{font-size:13px}
 .auto{border:1px solid #ffffff1f;border-radius:12px;padding:2px 14px 14px;margin:0 0 12px;background:#00000026}
 .autorow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}.autorow .msg{margin:0;flex:1 1 200px}
 .sample{font-size:12.5px;color:#b9a097;margin-top:8px}
@@ -122,6 +125,11 @@ footer .in{max-width:1240px;margin:auto;display:flex;gap:16px;flex-wrap:wrap;jus
     <label class="drop" id="audioDrop">Drop or choose the audio reel<small>its picture is ignored, only the sound is used</small>
       <input type="file" id="audioFile" accept="audio/*,video/*"></label>
     <div class="file" id="audioName"></div>
+    <div class="iglink">
+      <label for="igAudio">Or paste the reel link</label>
+      <div class="linkrow"><input type="text" id="igAudio" inputmode="url" placeholder="https://www.instagram.com/reel/…"><button class="btn ghost" id="igAudioGo" type="button">Get audio</button></div>
+      <div class="msg" id="igAudioMsg"></div>
+    </div>
     <div class="grid">
       <div><label for="audioStart">Start at (s or m:ss)</label><input type="text" id="audioStart" value="0" inputmode="decimal"></div>
       <div><label for="maxDur">Length, s (0 = all)</label><input type="number" id="maxDur" value="0" min="0" step="0.5"></div>
@@ -134,6 +142,12 @@ footer .in{max-width:1240px;margin:auto;display:flex;gap:16px;flex-wrap:wrap;jus
     <p class="note">Add photos or clips from the photographers' reels, as many as you like. Their order here is their order in the reel.</p>
     <label class="drop" id="visDrop">Drop or choose photos and clips<small>JPG, PNG, WebP, MP4, MOV</small>
       <input type="file" id="visFiles" accept="image/*,video/*" multiple></label>
+    <div class="iglink">
+      <label for="igPhotos">Or paste an Instagram photo dump link</label>
+      <div class="linkrow"><input type="text" id="igPhotos" inputmode="url" placeholder="https://www.instagram.com/p/…"><button class="btn ghost" id="igPhotosGo" type="button">Get photos</button></div>
+      <div class="grid"><div><label for="igLogin">Use my Instagram login from</label><select id="igLogin"><option value="">No login</option><option value="chrome">Chrome</option><option value="safari">Safari</option><option value="firefox">Firefox</option><option value="edge">Edge</option><option value="brave">Brave</option></select></div></div>
+      <div class="msg" id="igPhotosMsg"></div>
+    </div>
     <div class="thumbs" id="thumbs"></div>
     <div class="grid">
       <div><label for="secPer">Seconds per shot (0 = auto)</label><input type="number" id="secPer" value="0" min="0" step="0.5"></div>
@@ -447,7 +461,7 @@ async function loadAudio(file) {
   try {
     $("msg").className = "msg"; $("msg").textContent = "Reading audio…";
     const buf = await AC().decodeAudioData(await file.arrayBuffer());
-    clearSample(); S.audio = buf; S.audioName = file.name;
+    clearSample(); S.audio = buf; S.audioName = file.name; updateSampleNote();
     $("audioName").textContent = `♪ ${file.name} · ${fmt(buf.duration)}`;
     $("msg").textContent = ""; C.words = null; draw();
     if ($("autoCaps").checked) transcribe();
@@ -613,6 +627,56 @@ async function saveFile(blob, filename, report) {
 }
 $("save").onclick = () => lastBlob && saveFile(lastBlob, `reel-remix-${Date.now()}.${lastExt}`, t => $("saveMsg").textContent = t);
 window.claude?.use?.("downloads").then(d => { downloads = d; }).catch(() => {});
+
+/* ---------- Instagram links ----------
+   A public website can't fetch Instagram posts, so this works when the page is opened through the
+   local app (python app.py), which downloads them with gallery-dl / yt-dlp and your browser's login. */
+let localApp = false;
+const IG = /^https?:\/\/(www\.|m\.)?(instagram\.com|instagr\.am)\/\S+/i;
+function linkUI() {
+  for (const k of ["igPhotos", "igAudio"]) { $(k).disabled = $(k + "Go").disabled = !localApp; }
+  $("igLogin").disabled = !localApp;
+  if (!localApp) {
+    const m = $("igPhotosMsg"); m.className = "msg"; m.textContent = "";
+    m.append("Instagram doesn't let websites fetch its posts, so link import works in the Reel Remix app on your computer: run ",
+      Object.assign(document.createElement("code"), { textContent: "python app.py" }), " and open ",
+      Object.assign(document.createElement("code"), { textContent: "http://127.0.0.1:5000" }), ".");
+    $("igAudioMsg").textContent = "Needs the Reel Remix app on your computer, as below.";
+  }
+}
+fetch("/api/status").then(r => r.ok ? r.json() : null).then(j => { localApp = !!j?.ok; linkUI(); }).catch(linkUI);
+linkUI();
+async function fromLink(kind) {
+  const box = kind === "audio" ? "igAudio" : "igPhotos", msg = $(box + "Msg"), url = $(box).value.trim();
+  const say = (t, err) => { msg.className = "msg" + (err ? " err" : ""); msg.textContent = t; };
+  if (!localApp) return;
+  if (!IG.test(url)) return say("Paste an instagram.com post or reel link.", true);
+  $(box + "Go").disabled = true;
+  say(kind === "audio" ? "Fetching the reel's audio…" : "Fetching the photos from that post…");
+  try {
+    const r = await fetch("/api/fetch", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, kind: kind === "audio" ? "audio" : "visuals", browser: $("igLogin").value }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `The app answered ${r.status}.`);
+    say(`Downloading ${j.files.length} file(s)…`);
+    const files = await Promise.all(j.files.map(async f => {
+      const b = await (await fetch(f.url)).blob();
+      return new File([b], f.name, { type: b.type });
+    }));
+    if (kind === "audio") { await loadAudio(files[0]); say(`Got the audio from ${url}`); }
+    else {
+      await addVisuals(files);
+      const p = files.filter(f => f.type.startsWith("image/")).length, v = files.length - p;
+      say(`Added ${p} photo${p === 1 ? "" : "s"}${v ? ` and ${v} clip${v === 1 ? "" : "s"}` : ""} from the post.`);
+    }
+  } catch (e) { say(String(e.message || e).split("\n")[0], true); }
+  $(box + "Go").disabled = false;
+}
+for (const [box, kind] of [["igPhotos", "photos"], ["igAudio", "audio"]]) {
+  $(box + "Go").onclick = () => fromLink(kind);
+  $(box).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); fromLink(kind); } });
+  $(box).addEventListener("paste", () => setTimeout(() => IG.test($(box).value.trim()) && fromLink(kind), 0));
+}
 
 /* ---------- automatic captions ----------
    Whisper runs in asr.js (a worker); captions.js aligns, cleans, applies the glossary and groups words. */

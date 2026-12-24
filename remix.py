@@ -96,9 +96,14 @@ class Auth:
         return []
 
 
+def _natural(p: Path):
+    """Sort "post_2.jpg" before "post_10.jpg", so a photo dump keeps its order."""
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", str(p))]
+
+
 def _new_files(folder: Path, before: set[Path]) -> list[Path]:
-    return sorted(p for p in folder.rglob("*") if p.is_file() and p not in before
-                  and kind(p) is not None)
+    return sorted((p for p in folder.rglob("*") if p.is_file() and p not in before
+                   and kind(p) is not None), key=_natural)
 
 
 def fetch_media(url: str, dest: Path, auth: Auth, log) -> list[Path]:
@@ -125,7 +130,7 @@ def fetch_media(url: str, dest: Path, auth: Auth, log) -> list[Path]:
         errors.append(str(e))
     raise RemixError(
         f"Couldn't download {url}. Instagram often requires you to be logged in: "
-        "choose your browser under 'Instagram login' or upload a cookies.txt.\n\n"
+        "pick the browser you're logged in with ('Use my Instagram login from'), or upload a cookies.txt in the classic view.\n\n"
         + "\n\n".join(errors))
 
 

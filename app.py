@@ -1,14 +1,20 @@
-"""Reel Remix — local web app.  Run:  python app.py   then open http://127.0.0.1:5000"""
+"""Reel Remix — local app.  Run:  python app.py   then open http://127.0.0.1:5000
+
+Serves the Reel Remix website (docs/) and adds what a public website can't do:
+fetching photos and audio from Instagram links, using your browser's Instagram login.
+The earlier server-rendering interface is at /classic."""
 
 from __future__ import annotations
 
+import re
+import shutil
 import threading
 import time
 import traceback
 import uuid
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request, send_file, abort
+from flask import Flask, jsonify, render_template, request, send_file, send_from_directory, abort
 from werkzeug.utils import secure_filename
 
 import remix
@@ -19,7 +25,7 @@ OUT_DIR = ROOT / "outputs"
 JOBS_DIR.mkdir(exist_ok=True)
 OUT_DIR.mkdir(exist_ok=True)
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder=str(ROOT / "docs"), static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1 GB uploads
 JOBS: dict[str, dict] = {}
 
@@ -105,8 +111,77 @@ def _process(job_id: str, form: dict, uploads: dict[str, list[Path]], cookies: P
 
 
 @app.get("/")
+def site():
+    return send_from_directory(ROOT / "docs", "index.html")
+
+
+@app.get("/classic")
 def index():
     return render_template("index.html")
+
+
+# ---- Instagram links -------------------------------------------------------------
+
+IG_HOSTS = {"instagram.com", "www.instagram.com", "m.instagram.com", "instagr.am"}
+BROWSERS = {"chrome", "chromium", "firefox", "safari", "edge", "brave", "opera", "vivaldi"}
+FETCH_DIR = JOBS_DIR / "fetch"
+
+
+def _is_instagram(url: str) -> bool:
+    from urllib.parse import urlparse
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return False
+    return u.scheme in ("http", "https") and (u.hostname or "").lower() in IG_HOSTS
+
+
+def _local_request() -> bool:
+    """Only answer this page itself: refuse other websites (Origin) and DNS rebinding (Host)."""
+    host = request.host.split(":")[0]
+    origin = request.headers.get("Origin")
+    return host in ("127.0.0.1", "localhost") and (not origin or origin.split("//")[-1] == request.host)
+
+
+@app.get("/api/status")
+def api_status():
+    return jsonify(ok=True, gallery_dl=bool(shutil.which("gallery-dl")), yt_dlp=bool(shutil.which("yt-dlp")))
+
+
+@app.post("/api/fetch")
+def api_fetch():
+    if not _local_request():
+        abort(403)
+    data = request.get_json(silent=True) or {}
+    url, what = str(data.get("url", "")).strip(), data.get("kind", "visuals")
+    browser = data.get("browser") or None
+    if browser is not None and browser not in BROWSERS:
+        return jsonify(error="Unknown browser."), 400
+    if not _is_instagram(url):
+        return jsonify(error="Paste an instagram.com post or reel link."), 400
+    fid = uuid.uuid4().hex
+    dest = FETCH_DIR / fid
+    log: list[str] = []
+    try:
+        auth = remix.Auth(browser=browser)
+        if what == "audio":
+            files = [remix.fetch_audio(url, dest, auth, log.append)]
+        else:
+            files = [f for f in remix.fetch_media(url, dest, auth, log.append)
+                     if remix.kind(f) in ("image", "video")]
+    except remix.RemixError as e:
+        return jsonify(error=str(e)), 502
+    if not files:
+        return jsonify(error="No photos or videos found in that post."), 404
+    return jsonify(files=[{"name": f.name, "type": remix.kind(f),
+                           "url": f"/api/files/{fid}/{f.relative_to(dest).as_posix()}"} for f in files])
+
+
+@app.get("/api/files/<fid>/<path:name>")
+def api_file(fid, name):
+    if not re.fullmatch(r"[0-9a-f]{32}", fid):
+        abort(404)
+    return send_from_directory(FETCH_DIR / fid, name)
 
 
 @app.post("/api/remix")

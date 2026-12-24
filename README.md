@@ -13,12 +13,15 @@ python app.py        # then open http://127.0.0.1:5000
 ```
 
 ## Using it
-1. **Audio**: paste the reel link you want the sound from, or upload a file. You can set a start time, a max length and a fade-out.
-2. **Photography**: paste one or more reel/post links, one per line. Photo carousels, single photos and video reels all work, and you can also upload your own files. Shots are spread evenly across the audio, or you can set seconds per shot. Other options: crossfades, a slow zoom on photos, and fill vs. fit (blurred backdrop) framing.
-3. **Captions**: write one caption per line. Untimed lines are spread evenly over the video. To time a line, write `0:03-0:07 your text`. ` / ` makes a line break. You can style the font, size, color, opacity, position, margin, letter spacing, shadow and fade, choose uppercase/italic/bold, or add a soft background box. The live preview matches the render.
-4. Click **Create reel**. Then preview it and download it from `outputs/`.
+`python app.py` opens the full Reel Remix website at http://127.0.0.1:5000, plus link import:
+1. **Sound:** paste the reel link you want the sound from (or drop a file).
+2. **Photography:** paste an Instagram photo dump link and every photo and clip in the post is added in order. You can also add more links, or drop in your own files.
+3. **Captions:** transcribed automatically from the audio. See "Website version" below.
+4. Click **Render reel**, then download the video.
 
-**Instagram login:** Instagram often blocks downloads unless you're logged in. Open the "Instagram login" section and pick the browser where you're signed in, or upload a `cookies.txt`.
+The earlier server-rendering interface is still at http://127.0.0.1:5000/classic.
+
+**Instagram login:** Instagram often blocks downloads unless you're logged in. Under "Use my Instagram login from", pick the browser where you're signed in to Instagram. The link is downloaded with gallery-dl or yt-dlp using that browser's cookies, which never leave your computer.
 
 **Custom fonts:** create a `fonts/` folder next to `app.py`, drop `.ttf`/`.otf` files in it, and type the font's name in the Font field.
 
@@ -26,7 +29,7 @@ python app.py        # then open http://127.0.0.1:5000
 The audio and photographs belong to their creators. Get permission before posting a remix publicly, and credit the creators (e.g. "🎵 @lucassjones · 📷 @ryanresatka"). For audio, consider using Instagram's own "Use audio" feature when you post.
 
 ## Website version
-`docs/index.html` is a standalone, browser-only version of Reel Remix. It does the same remix in the page with canvas, Web Audio and MediaRecorder, with a live 9:16 preview, and renders an MP4 (or WebM) in real time. A web page isn't allowed to download from Instagram, so the website works from files you drop in. Use the Python app above when you want to paste reel links.
+`docs/index.html` is a standalone, browser-only version of Reel Remix. It does the same remix in the page with canvas, Web Audio and MediaRecorder, with a live 9:16 preview, and renders an MP4 (or WebM) in real time. Instagram doesn't let websites fetch its posts, so on the public site the link fields are switched off and point to the local app. Opened through `python app.py`, the same page imports links.
 
 Automatic captions: when you add audio on the website, the words are transcribed on your device in two passes, the way services like Any2Text and WhisperX work:
 1. **Timing:** whisper-tiny with word timestamps (`docs/models/`, about 60 MB) times every word.
