@@ -35,4 +35,6 @@ Automatic captions: when you add audio on the website, the words are transcribed
 1. **Timing:** whisper-tiny with word timestamps (`docs/models/`, about 60 MB) times every word.
 2. **Words (Best mode):** Whisper large-v3-turbo (loaded from the Hugging Face hub, run on WebGPU where available, about 550–730 MB the first time, then cached) writes the transcript, and `docs/captions.js` aligns its words to pass 1's timings.
 
-Captions are then split at sentence ends and pauses into balanced lines under a character limit. A glossary of names and terms corrects near-misses, and captions export and import as `.srt`. Fast mode uses pass 1 alone. Nothing is uploaded. The site is published with GitHub Pages from the `docs/` folder.
+Captions are then timed **one per line of the poem** (the default): the poem box fills with the transcript, split where the reader pauses, or you paste the poem's exact text, and each line is aligned to when it's spoken. "By length" mode instead splits at sentence ends and pauses into balanced lines under a character limit.
+
+**WhisperAI or another transcription service:** export its transcript as `.srt` and use **Import .srt**. Its words go through the same pipeline: poem lines, glossary and timing. A glossary of names and terms corrects near-misses, and captions export and import as `.srt`. Fast mode uses pass 1 alone. Nothing is uploaded. The site is published with GitHub Pages from the `docs/` folder.

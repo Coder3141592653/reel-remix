@@ -159,6 +159,44 @@
     });
   }
 
+  // Spoken poetry: split a timed transcript into the lines the reader speaks. A line ends at a pause,
+  // at the end of a sentence, or at a comma followed by a short breath.
+  function poemLines(words, { pause = 0.35, maxChars = 64 } = {}) {
+    const lines = []; let cur = [];
+    words.forEach((w, i) => {
+      const prev = cur[cur.length - 1], gap = prev ? w.s - prev.e : 0;
+      const brk = prev && (gap >= pause || /[.!?…]["”']?$/.test(prev.text) || (/[,;:—]$/.test(prev.text) && gap >= 0.15)
+        || cur.map(x => x.text).concat(w.text).join(" ").length > maxChars);
+      if (brk) { lines.push(cur); cur = []; }
+      cur.push(w);
+    });
+    if (cur.length) lines.push(cur);
+    return lines.map(l => l.map(w => w.text).join(" "));
+  }
+
+  // Time each line of a poem (exact text, one caption per line) against a timed transcript:
+  // the poem's words are aligned to the transcript's words, then gathered back into their lines.
+  function timeLines(lines, words, { start = 0, duration = Infinity } = {}) {
+    lines = lines.map(l => l.trim()).filter(Boolean);
+    if (!lines.length || !words.length) return [];
+    const t0 = words[0].s, t1 = words[words.length - 1].e;
+    const pw = [];
+    lines.forEach((l, li) => l.split(/\s+/).forEach(w => pw.push({ text: w, li })));
+    const total = pw.reduce((a, w) => a + w.text.length + 1, 0);
+    let t = t0;
+    for (const w of pw) { const d = (t1 - t0) * (w.text.length + 1) / total; w.s = t; w.e = t + d; t += d; }
+    const timed = align(pw, words);
+    const caps = lines.map((text, li) => {
+      const ws = timed.filter((_, i) => pw[i].li === li);
+      return { text, s: ws[0].s - start, e: ws[ws.length - 1].e - start };
+    });
+    return caps.map((c, i) => {
+      const next = caps[i + 1] ? caps[i + 1].s : duration;
+      const e = Math.min(Math.max(c.e + 0.4, c.s + 0.8), next - 0.05, duration);
+      return { text: c.text, s: Math.max(0, c.s), e };
+    }).filter(c => c.e > 0 && c.s < duration && c.e > c.s);
+  }
+
   const srtTime = t => { const ms = Math.round(Math.max(0, t) * 1000); const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60; return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},${String(ms % 1000).padStart(3, "0")}`; };
   const toSRT = caps => caps.map((c, i) => `${i + 1}\n${srtTime(c.s)} --> ${srtTime(c.e)}\n${c.text.replace(/ \/ /g, "\n")}\n`).join("\n");
   function parseSRT(text) {
@@ -172,5 +210,5 @@
     }).filter(Boolean);
   }
 
-  self.ReelCaptions = { norm, sim, fromChunks, fromSegments, align, clean, applyGlossary, group, toSRT, parseSRT };
+  self.ReelCaptions = { norm, sim, fromChunks, fromSegments, align, clean, applyGlossary, group, poemLines, timeLines, toSRT, parseSRT };
 })();

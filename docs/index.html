@@ -162,15 +162,21 @@ footer .in{max-width:1240px;margin:auto;display:flex;gap:16px;flex-wrap:wrap;jus
 
   <div class="card">
     <h2>Captions <span>step 3</span></h2>
-    <p class="note">When you add your audio, the words in it are transcribed and timed word by word, then broken into captions at natural pauses. Edit them freely. Untimed lines are spaced evenly; start a line with <code>0:04-0:08</code> to time it, and use <code> / </code> for a line break.</p>
+    <p class="note">When you add your audio, the words are transcribed and timed word by word, and each line of the poem becomes its own caption. Edit them freely. Untimed lines are spaced evenly; start a line with <code>0:04-0:08</code> to time it, and use <code> / </code> for a line break.</p>
     <div class="auto">
       <div class="checks"><label><input type="checkbox" id="autoCaps" checked> Write captions from the audio automatically</label></div>
       <div class="grid">
         <div><label for="capMode">Accuracy</label><select id="capMode"><option value="best">Best: large model</option><option value="fast">Fast: small model</option></select></div>
         <div><label for="capLang">Language</label><select id="capLang"><option value="">Detect</option><option value="english">English</option><option value="spanish">Spanish</option><option value="french">French</option><option value="german">German</option><option value="italian">Italian</option><option value="portuguese">Portuguese</option><option value="dutch">Dutch</option><option value="japanese">Japanese</option><option value="korean">Korean</option><option value="chinese">Chinese</option><option value="hindi">Hindi</option><option value="arabic">Arabic</option></select></div>
-        <div><label for="capChars">Max characters per caption <output id="capChars_o"></output></label><input type="range" id="capChars" min="12" max="60" value="32"></div>
+        <div><label for="capBreaks">Caption breaks</label><select id="capBreaks"><option value="lines">Each poem line</option><option value="length">By length</option></select></div>
+        <div id="capCharsBox"><label for="capChars">Max characters per caption <output id="capChars_o"></output></label><input type="range" id="capChars" min="12" max="60" value="32"></div>
       </div>
       <p class="note" id="modeNote"></p>
+      <div id="poemBox">
+        <label for="poem">The poem, one line per line</label>
+        <textarea id="poem" rows="5" placeholder="Paste the poem here for exact words, or leave it empty: it fills in from the transcript, split where the reader pauses."></textarea>
+        <p class="note">Each line becomes one caption, timed to when it's spoken. Fix a word or move a line break here and the captions follow.</p>
+      </div>
       <label for="glossary">Names and terms to spell right, one per line</label>
       <textarea id="glossary" rows="2" style="min-height:64px" placeholder="Fujifilm&#10;Big Sur&#10;Paul Clark"></textarea>
       <div class="autorow">
@@ -178,6 +184,7 @@ footer .in{max-width:1240px;margin:auto;display:flex;gap:16px;flex-wrap:wrap;jus
         <button class="btn ghost" id="srtSave" type="button">Download .srt</button>
         <label class="btn ghost" style="margin:0;color:#f4ebe4;font-size:16px">Import .srt<input type="file" id="srtFile" accept=".srt,.vtt,text/plain" hidden></label>
       </div>
+      <p class="note">Transcribed somewhere else, such as with WhisperAI? Export it as .srt and import it here: its words are timed to the poem's lines the same way.</p>
       <div class="msg" id="capStatus">Captions are written on this device; your audio isn't sent anywhere.</div>
       <div class="bar" id="capBar"><i></i></div>
     </div>
@@ -463,7 +470,7 @@ async function loadAudio(file) {
     const buf = await AC().decodeAudioData(await file.arrayBuffer());
     clearSample(); S.audio = buf; S.audioName = file.name; updateSampleNote();
     $("audioName").textContent = `♪ ${file.name} · ${fmt(buf.duration)}`;
-    $("msg").textContent = ""; C.words = null; draw();
+    $("msg").textContent = ""; C.words = null; if (C.poemAuto) $("poem").value = ""; draw();
     if ($("autoCaps").checked) transcribe();
   } catch (e) { $("msg").className = "msg err"; $("msg").textContent = `Couldn't read audio from ${file.name}. Try an MP4, M4A, MP3 or WAV.`; }
 }
@@ -681,7 +688,7 @@ for (const [box, kind] of [["igPhotos", "photos"], ["igAudio", "audio"]]) {
 /* ---------- automatic captions ----------
    Whisper runs in asr.js (a worker); captions.js aligns, cleans, applies the glossary and groups words. */
 const RC = self.ReelCaptions;
-const C = { words: null, edited: false, worker: null, busy: false };
+const C = { words: null, edited: false, worker: null, busy: false, poemAuto: false };
 const hasGPU = !!navigator.gpu, mobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
 if (!hasGPU || mobile) $("capMode").value = "fast";
 function modeNote() {
@@ -729,15 +736,30 @@ async function transcribe() {
 }
 const glossary = () => $("glossary").value.split(/\n|,/).map(t => t.trim()).filter(Boolean);
 const ts = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+function transcriptWords() { return C.words ? RC.applyGlossary(RC.clean(C.words), glossary()) : []; }
+function fillPoem(words) {
+  // put the transcript, split where the reader pauses, into the poem box unless the person wrote their own
+  if ($("poem").value.trim() && !C.poemAuto) return;
+  $("poem").value = RC.poemLines(words).join("\n"); C.poemAuto = true;
+}
 function applyAutoCaps() {
   if (!C.words) return 0;
-  const c = cfg();
-  const words = RC.applyGlossary(RC.clean(C.words), glossary());
-  const caps = RC.group(words, { maxChars: num("capChars", 32), start: c.start, duration: duration(c) });
+  const c = cfg(), words = transcriptWords(), opts = { start: c.start, duration: duration(c) };
+  let caps;
+  if ($("capBreaks").value === "lines") {
+    fillPoem(words);
+    caps = RC.timeLines($("poem").value.split("\n"), words, opts);
+  } else caps = RC.group(words, { ...opts, maxChars: num("capChars", 32) });
   $("captions").value = caps.map(k => `${ts(k.s)}-${ts(k.e)} ${k.text}`).join("\n");
   if (!timer) draw();
   return caps.length;
 }
+function breaksUI() {
+  const lines = $("capBreaks").value === "lines";
+  $("poemBox").style.display = lines ? "" : "none"; $("capCharsBox").style.display = lines ? "none" : "";
+}
+$("capBreaks").addEventListener("change", breaksUI); breaksUI();
+$("poem").addEventListener("input", e => { if (e.isTrusted) C.poemAuto = !$("poem").value.trim(); });
 $("transcribe").onclick = transcribe;
 $("captions").addEventListener("input", e => { if (e.isTrusted) C.edited = true; });
 $("capMode").addEventListener("change", modeNote); modeNote();
@@ -749,11 +771,15 @@ $("srtSave").onclick = () => {
 $("srtFile").onchange = async e => {
   const f = e.target.files[0]; e.target.value = "";
   if (!f) return;
-  const caps = RC.parseSRT(await f.text());
-  if (!caps.length) return capStatus(`No captions found in ${f.name}.`, true);
-  $("captions").value = caps.map(k => `${ts(k.s)}-${ts(k.e)} ${k.text}`).join("\n");
-  C.edited = true; if (!timer) draw();
-  capStatus(`Imported ${caps.length} captions from ${f.name}.`);
+  const cues = RC.parseSRT(await f.text());
+  if (!cues.length) return capStatus(`No captions found in ${f.name}.`, true);
+  if (!S.audio) { $("captions").value = cues.map(k => `${ts(k.s)}-${ts(k.e)} ${k.text}`).join("\n"); C.edited = true; if (!timer) draw(); return capStatus(`Imported ${cues.length} captions from ${f.name}.`); }
+  // each cue becomes timed words, so poem-line timing and the glossary work as with a transcript
+  C.words = RC.fromSegments(cues.map(k => ({ timestamp: [k.s, k.e], text: k.text.replace(/ \/ /g, " ") })), S.audio.duration);
+  C.edited = false;
+  if ($("capBreaks").value === "lines" && (!$("poem").value.trim() || C.poemAuto)) { $("poem").value = cues.map(k => k.text.replace(/ \/ /g, " ")).join("\n"); C.poemAuto = true; }
+  const n = applyAutoCaps();
+  capStatus(`Imported ${cues.length} cues from ${f.name} and wrote ${n} captions.`);
 };
 
 /* ---------- live updates ---------- */
@@ -762,7 +788,7 @@ const showOuts = () => outs.forEach(id => $(id + "_o").textContent = $(id).value
 $("f").addEventListener("submit", e => e.preventDefault());
 $("f").addEventListener("input", e => {
   if (e.target.id === "shuffle") { reorder(); renderThumbs(); }
-  if (["audioStart", "maxDur", "capChars", "glossary"].includes(e.target.id) && C.words && !C.edited) applyAutoCaps();
+  if (["audioStart", "maxDur", "capChars", "glossary", "poem", "capBreaks"].includes(e.target.id) && C.words && !C.edited) applyAutoCaps();
   if (e.target.id === "font") document.fonts.load(`40px "${$("font").value}"`).then(() => timer || draw()).catch(() => {});
   showOuts(); if (!timer) draw();
 });
